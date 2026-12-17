@@ -1,0 +1,389 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gestión de Taller Mecánico — Panel Operativo</title>
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body class="bg-body-tertiary">
+  <nav class="navbar navbar-expand-lg navbar-dark bg-dark shadow-sm mb-4">
+    <div class="container">
+      <a class="navbar-brand fw-semibold" href="/">Taller Mecánico — Sistema Distribuido</a>
+      <div class="d-flex align-items-center gap-2">
+        <span class="badge text-bg-success" id="live-indicator">● En vivo (2s)</span>
+        <span class="badge text-bg-secondary">API: 192.168.56.10:8000</span>
+      </div>
+    </div>
+  </nav>
+
+  <div class="container pb-5">
+    <!-- Métricas -->
+    <div class="row g-3 mb-4">
+      <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm">
+          <div class="card-body">
+            <div class="text-muted small">Total Órdenes</div>
+            <div class="fs-3 fw-bold" id="metric-total">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm border-start border-warning border-4">
+          <div class="card-body">
+            <div class="text-muted small">Pendientes</div>
+            <div class="fs-3 fw-bold text-warning-emphasis" id="metric-pending">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm border-start border-info border-4">
+          <div class="card-body">
+            <div class="text-muted small">En Proceso</div>
+            <div class="fs-3 fw-bold text-info-emphasis" id="metric-processing">0</div>
+          </div>
+        </div>
+      </div>
+      <div class="col-6 col-md-3">
+        <div class="card border-0 shadow-sm border-start border-success border-4">
+          <div class="card-body">
+            <div class="text-muted small">Completadas</div>
+            <div class="fs-3 fw-bold text-success" id="metric-completed">0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="row g-4">
+      <!-- Formulario de nueva orden -->
+      <div class="col-lg-4">
+        <div class="card border-0 shadow-sm">
+          <div class="card-header bg-white fw-bold py-3">Registrar Nueva Orden</div>
+          <div class="card-body">
+            <form id="order-form">
+              <div class="mb-3">
+                <label class="form-label fw-medium">Nombre del cliente</label>
+                <input type="text" class="form-control" name="customer_name" placeholder="Ej. Sebastian Villavicencio" required>
+              </div>
+              <div class="mb-3">
+                <label class="form-label fw-medium">Placa del vehículo</label>
+                <input type="text" class="form-control text-uppercase" name="vehicle_plate" placeholder="Ej. 3448ZBT" required>
+              </div>
+              <div class="mb-3">
+                <label class="form-label fw-medium">Mecánico asignado</label>
+                <select class="form-select" name="assigned_mechanic" required>
+                  <option value="Alvaro Zabala" selected>Alvaro Zabala</option>
+                  <option value="Sebastian Villamil">Sebastian Villamil</option>
+                  <option value="Gabriel Saucedo">Gabriel Saucedo</option>
+                </select>
+              </div>
+              <div class="mb-2">
+                <label class="form-label fw-medium">Servicio requerido</label>
+                <input type="text" class="form-control" id="service-input" name="service_type" placeholder="Ej. Cambio de aceite y filtros" required>
+              </div>
+              <div class="mb-3">
+                <div class="d-flex flex-wrap gap-1">
+                  <button type="button" class="btn btn-outline-secondary btn-sm quick-service" data-service="Cambio de aceite y filtros">Aceite</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm quick-service" data-service="Frenos y alineación">Frenos</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm quick-service" data-service="Diagnóstico eléctrico y batería">Eléctrico</button>
+                  <button type="button" class="btn btn-outline-secondary btn-sm quick-service" data-service="Revisión general preventiva">Preventivo</button>
+                </div>
+              </div>
+              <div class="mb-3">
+                <label class="form-label fw-medium">Notas / Observaciones</label>
+                <textarea class="form-control" name="notes" rows="2" placeholder="Síntomas, repuestos o detalle adicional..."></textarea>
+              </div>
+              <button type="submit" class="btn btn-primary w-100 fw-semibold">Registrar (queda PENDING)</button>
+            </form>
+            <div id="form-alert" class="mt-3"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tabla activa y filtrable -->
+      <div class="col-lg-8">
+        <div class="card border-0 shadow-sm mb-4">
+          <div class="card-header bg-white py-3">
+            <div class="row g-2 align-items-center">
+              <div class="col-md-4">
+                <span class="fw-bold">Órdenes Activas / Historial</span>
+              </div>
+              <div class="col-md-5">
+                <input type="search" class="form-control form-control-sm" id="search-input" placeholder="Buscar por cliente, placa, mecánico o servicio...">
+              </div>
+              <div class="col-md-3">
+                <select class="form-select form-select-sm" id="status-filter">
+                  <option value="ALL">Todos los estados</option>
+                  <option value="PENDING">PENDING</option>
+                  <option value="PROCESSING">PROCESSING</option>
+                  <option value="COMPLETED">COMPLETED</option>
+                  <option value="CANCELLED">CANCELLED</option>
+                  <option value="FAILED">FAILED</option>
+                </select>
+              </div>
+            </div>
+          </div>
+
+          <div class="card-body p-0">
+            <div class="table-responsive">
+              <table class="table table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Orden</th>
+                    <th>Cliente / Vehículo</th>
+                    <th>Mecánico / Servicio</th>
+                    <th>Estado</th>
+                    <th class="text-end">Control Manual</th>
+                  </tr>
+                </thead>
+                <tbody id="orders-tbody">
+                  <tr><td colspan="5" class="text-center py-4 text-muted">Cargando órdenes...</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <!-- Apartado dedicado a Órdenes Canceladas -->
+        <div class="card border-0 shadow-sm border-start border-secondary border-4">
+          <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+            <span class="fw-bold text-secondary">Órdenes Canceladas</span>
+            <span class="badge text-bg-secondary" id="cancelled-count">0</span>
+          </div>
+          <div class="card-body p-0">
+            <div class="table-responsive">
+              <table class="table table-sm table-hover align-middle mb-0">
+                <thead class="table-light">
+                  <tr>
+                    <th>Orden</th>
+                    <th>Cliente / Vehículo</th>
+                    <th>Mecánico / Servicio</th>
+                    <th>Estado</th>
+                    <th class="text-end">Detalle</th>
+                  </tr>
+                </thead>
+                <tbody id="cancelled-tbody">
+                  <tr><td colspan="5" class="text-center py-3 text-muted">No hay órdenes canceladas.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal de detalle -->
+  <div class="modal fade" id="orderModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h5 class="modal-title" id="modal-title">Detalle de Orden</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+        </div>
+        <div class="modal-body" id="modal-body"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cerrar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+  <script>
+    let allOrders = [];
+    const orderModal = new bootstrap.Modal(document.getElementById("orderModal"));
+
+    function badgeHtml(status) {
+      const classes = {
+        PENDING: "text-bg-warning",
+        PROCESSING: "text-bg-info",
+        COMPLETED: "text-bg-success",
+        CANCELLED: "text-bg-secondary",
+        FAILED: "text-bg-danger"
+      };
+      return `<span class="badge ${classes[status] || "text-bg-dark"}">${status}</span>`;
+    }
+
+    function updateMetrics(orders) {
+      document.getElementById("metric-total").textContent = orders.length;
+      document.getElementById("metric-pending").textContent = orders.filter(o => o.status === "PENDING").length;
+      document.getElementById("metric-processing").textContent = orders.filter(o => o.status === "PROCESSING").length;
+      document.getElementById("metric-completed").textContent = orders.filter(o => o.status === "COMPLETED").length;
+    }
+
+    function actionButtonsHtml(o) {
+      const viewBtn = `<button class="btn btn-sm btn-outline-secondary me-1" onclick="showOrderDetail(${o.id})">Ver</button>`;
+      if (o.status === "PENDING") {
+        return (
+          viewBtn +
+          `<button class="btn btn-sm btn-info text-dark fw-semibold me-1" onclick="setOrderStatus(${o.id}, 'PROCESSING')">Iniciar</button>` +
+          `<button class="btn btn-sm btn-outline-danger" onclick="setOrderStatus(${o.id}, 'CANCELLED')">Cancelar</button>`
+        );
+      }
+      if (o.status === "PROCESSING") {
+        return (
+          viewBtn +
+          `<button class="btn btn-sm btn-success fw-semibold me-1" onclick="setOrderStatus(${o.id}, 'COMPLETED')">Completar</button>` +
+          `<button class="btn btn-sm btn-outline-warning" onclick="setOrderStatus(${o.id}, 'PENDING')">A Pendiente</button>`
+        );
+      }
+      return viewBtn;
+    }
+
+    function renderTables() {
+      const q = document.getElementById("search-input").value.trim().toLowerCase();
+      const statusFilter = document.getElementById("status-filter").value;
+      const tbody = document.getElementById("orders-tbody");
+      const cancelledTbody = document.getElementById("cancelled-tbody");
+
+      const matchesSearch = (o) => {
+        if (!q) return true;
+        const text = `${o.id} ${o.customer_name} ${o.vehicle_plate} ${o.assigned_mechanic || ""} ${o.service_type} ${o.notes || ""}`.toLowerCase();
+        return text.includes(q);
+      };
+
+      const filtered = allOrders.filter(o => {
+        const matchesStatus = statusFilter === "ALL" || o.status === statusFilter;
+        return matchesStatus && matchesSearch(o);
+      });
+
+      if (!filtered.length) {
+        tbody.innerHTML = `<tr><td colspan="5" class="text-center py-4 text-muted">No hay órdenes que coincidan con el filtro.</td></tr>`;
+      } else {
+        tbody.innerHTML = filtered.map(o => `
+          <tr>
+            <td><strong>#${o.id}</strong></td>
+            <td>
+              <div class="fw-semibold">${o.customer_name}</div>
+              <span class="badge bg-light text-dark border">${o.vehicle_plate}</span>
+            </td>
+            <td>
+              <div class="small fw-semibold text-primary-emphasis">${o.assigned_mechanic || "Alvaro Zabala"}</div>
+              <div>${o.service_type}</div>
+              ${o.notes ? `<div class="small text-muted">${o.notes}</div>` : ""}
+            </td>
+            <td>${badgeHtml(o.status)}</td>
+            <td class="text-end text-nowrap">${actionButtonsHtml(o)}</td>
+          </tr>
+        `).join("");
+      }
+
+      const cancelledOrders = allOrders.filter(o => o.status === "CANCELLED");
+      document.getElementById("cancelled-count").textContent = cancelledOrders.length;
+
+      if (!cancelledOrders.length) {
+        cancelledTbody.innerHTML = `<tr><td colspan="5" class="text-center py-3 text-muted">No hay órdenes canceladas.</td></tr>`;
+      } else {
+        cancelledTbody.innerHTML = cancelledOrders.map(o => `
+          <tr>
+            <td><strong>#${o.id}</strong></td>
+            <td>
+              <div class="fw-semibold">${o.customer_name}</div>
+              <span class="badge bg-light text-dark border">${o.vehicle_plate}</span>
+            </td>
+            <td>
+              <div class="small fw-semibold text-secondary">${o.assigned_mechanic || "Alvaro Zabala"}</div>
+              <div>${o.service_type}</div>
+            </td>
+            <td>${badgeHtml(o.status)}</td>
+            <td class="text-end">
+              <button class="btn btn-sm btn-outline-secondary" onclick="showOrderDetail(${o.id})">Ver</button>
+            </td>
+          </tr>
+        `).join("");
+      }
+    }
+
+    async function loadOrders() {
+      try {
+        const res = await fetch("/orders");
+        const data = await res.json();
+        allOrders = data.orders || [];
+        updateMetrics(allOrders);
+        renderTables();
+      } catch (err) {
+        document.getElementById("orders-tbody").innerHTML =
+          `<tr><td colspan="5" class="text-center py-4 text-danger">Error de conexión con la API: ${err}</td></tr>`;
+      }
+    }
+
+    function showOrderDetail(id) {
+      const o = allOrders.find(item => item.id === id);
+      if (!o) return;
+      document.getElementById("modal-title").textContent = `Orden #${o.id} — ${o.vehicle_plate}`;
+      document.getElementById("modal-body").innerHTML = `
+        <dl class="row mb-0">
+          <dt class="col-sm-4">Cliente</dt><dd class="col-sm-8">${o.customer_name}</dd>
+          <dt class="col-sm-4">Placa</dt><dd class="col-sm-8"><code>${o.vehicle_plate}</code></dd>
+          <dt class="col-sm-4">Mecánico</dt><dd class="col-sm-8">${o.assigned_mechanic || "Alvaro Zabala"}</dd>
+          <dt class="col-sm-4">Servicio</dt><dd class="col-sm-8">${o.service_type}</dd>
+          <dt class="col-sm-4">Estado</dt><dd class="col-sm-8">${badgeHtml(o.status)}</dd>
+          <dt class="col-sm-4">Notas</dt><dd class="col-sm-8">${o.notes || "Sin observaciones"}</dd>
+          <dt class="col-sm-4">Creada</dt><dd class="col-sm-8 small text-muted">${o.created_at}</dd>
+          <dt class="col-sm-4">Actualizada</dt><dd class="col-sm-8 small text-muted">${o.updated_at || "-"}</dd>
+        </dl>
+      `;
+      orderModal.show();
+    }
+
+    async function setOrderStatus(id, newStatus) {
+      const res = await fetch(`/orders/${id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: newStatus })
+      });
+      if (res.ok) {
+        loadOrders();
+      } else {
+        const err = await res.json();
+        const msg = typeof err.detail === "string" ? err.detail : JSON.stringify(err.detail);
+        alert(msg || "No se pudo cambiar el estado");
+      }
+    }
+
+    document.querySelectorAll(".quick-service").forEach(btn => {
+      btn.addEventListener("click", () => {
+        document.getElementById("service-input").value = btn.dataset.service;
+      });
+    });
+
+    document.getElementById("search-input").addEventListener("input", renderTables);
+    document.getElementById("status-filter").addEventListener("change", renderTables);
+
+    document.getElementById("order-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const alertBox = document.getElementById("form-alert");
+      const formData = new FormData(e.target);
+      const payload = {
+        customer_name: formData.get("customer_name"),
+        vehicle_plate: formData.get("vehicle_plate"),
+        assigned_mechanic: formData.get("assigned_mechanic"),
+        service_type: formData.get("service_type"),
+        notes: formData.get("notes") || null
+      };
+
+      try {
+        const res = await fetch("/orders", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          const msg = typeof data.detail === "string" ? data.detail : JSON.stringify(data.detail);
+          throw new Error(msg || "Error al crear orden");
+        }
+        alertBox.innerHTML = `<div class="alert alert-success py-2 mb-0">Orden #${data.order.id} asignada a ${data.order.assigned_mechanic} en PENDING.</div>`;
+        e.target.reset();
+        loadOrders();
+      } catch (err) {
+        alertBox.innerHTML = `<div class="alert alert-danger py-2 mb-0">${err.message}</div>`;
+      }
+    });
+
+    loadOrders();
+    setInterval(loadOrders, 2000);
+  </script>
+</body>
+</html>
